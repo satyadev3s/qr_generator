@@ -1,0 +1,105 @@
+const express = require('express');
+const cors = require('cors');
+const QRCode = require('qrcode');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const UPLOADS_DIR = process.env.VERCEL
+    ? path.join(os.tmpdir(), 'qr-uploads')
+    : path.join(__dirname, 'uploads');
+
+if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+app.use('/uploads', express.static(UPLOADS_DIR));
+
+const ALLOWED_MIME_EXTENSIONS = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/svg+xml': 'svg',
+};
+
+app.post('/generate', async (req, res) => {
+    try {
+        const { text } = req.body;
+
+        if (!text || !text.trim()) {
+            return res.status(400).json({
+                message: 'Text is required'
+            });
+        }
+
+        const qr = await QRCode.toDataURL(text);
+
+        res.json({ qr });
+
+    } catch (error) {
+        res.status(500).json({
+            message: 'QR generation failed'
+        });
+    }
+});
+
+app.post('/generate-image', async (req, res) => {
+    try {
+        const { imageData } = req.body;
+
+        if (!imageData || typeof imageData !== 'string') {
+            return res.status(400).json({
+                message: 'Image data is required'
+            });
+        }
+
+        const match = imageData.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+        if (!match) {
+            return res.status(400).json({
+                message: 'Invalid image format'
+            });
+        }
+
+        const mimeType = match[1].toLowerCase();
+        const ext = ALLOWED_MIME_EXTENSIONS[mimeType];
+        if (!ext) {
+            return res.status(400).json({
+                message: 'Unsupported image type. Use PNG, JPG, WebP, GIF, or SVG.'
+            });
+        }
+
+        const buffer = Buffer.from(match[2], 'base64');
+        if (buffer.length === 0) {
+            return res.status(400).json({
+                message: 'Uploaded image is empty'
+            });
+        }
+
+        const filename = `${crypto.randomUUID()}.${ext}`;
+        await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), buffer);
+
+        const imageUrl = `${req.protocol}://${req.get('host')}/uploads/${filename}`;
+        const qr = await QRCode.toDataURL(imageUrl);
+
+        res.json({ qr, imageUrl });
+    } catch (error) {
+        res.status(500).json({
+            message: 'Image QR generation failed'
+        });
+    }
+});
+
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
+}
+
+module.exports = app;

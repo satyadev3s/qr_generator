@@ -1,0 +1,10 @@
+{
+  "name": "qr-generator",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4"
+  }
+}
