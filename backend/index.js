@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { put } = require('@vercel/blob');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -99,9 +100,19 @@ app.post('/generate-image', async (req, res) => {
         }
 
         const filename = `${crypto.randomUUID()}.${ext}`;
-        await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), buffer);
+        let imageUrl;
 
-        const imageUrl = `${req.protocol}://${getPublicHost(req)}/uploads/${filename}`;
+        if (process.env.BLOB_READ_WRITE_TOKEN) {
+            const blob = await put(`qr-uploads/${filename}`, buffer, {
+                access: 'public',
+                contentType: mimeType,
+            });
+            imageUrl = blob.url;
+        } else {
+            await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), buffer);
+            imageUrl = `${req.protocol}://${getPublicHost(req)}/uploads/${filename}`;
+        }
+
         const qr = await QRCode.toDataURL(imageUrl, { width: 320, margin: 2 });
 
         res.json({ qr, imageUrl });
