@@ -12,6 +12,22 @@ const UPLOADS_DIR = process.env.VERCEL
     ? path.join(os.tmpdir(), 'qr-uploads')
     : path.join(__dirname, 'uploads');
 
+function getPublicHost(req) {
+    const host = req.get('host');
+    if (process.env.VERCEL || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
+        return host;
+    }
+    const nets = os.networkInterfaces();
+    for (const list of Object.values(nets)) {
+        for (const net of list || []) {
+            if (net.family === 'IPv4' && !net.internal) {
+                return host.replace(/^(localhost|127\.0\.0\.1)/, net.address);
+            }
+        }
+    }
+    return host;
+}
+
 if (!fs.existsSync(UPLOADS_DIR)) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
@@ -39,7 +55,7 @@ app.post('/generate', async (req, res) => {
             });
         }
 
-        const qr = await QRCode.toDataURL(text);
+        const qr = await QRCode.toDataURL(text, { width: 320, margin: 2 });
 
         res.json({ qr });
 
@@ -85,8 +101,8 @@ app.post('/generate-image', async (req, res) => {
         const filename = `${crypto.randomUUID()}.${ext}`;
         await fs.promises.writeFile(path.join(UPLOADS_DIR, filename), buffer);
 
-        const imageUrl = `${req.protocol}://${req.get('host')}/uploads/${filename}`;
-        const qr = await QRCode.toDataURL(imageUrl);
+        const imageUrl = `${req.protocol}://${getPublicHost(req)}/uploads/${filename}`;
+        const qr = await QRCode.toDataURL(imageUrl, { width: 320, margin: 2 });
 
         res.json({ qr, imageUrl });
     } catch (error) {
